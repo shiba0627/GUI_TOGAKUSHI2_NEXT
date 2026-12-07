@@ -1,0 +1,20 @@
+{
+  "sender": {
+    "name": "視線入力テスト",
+    "address": "your.account@gmail.com",
+    "app_password": "abcd efgh ijkl mnop"
+  },
+  "contacts": [
+    {"name": "先生", "address": "teacher@example.com"},
+    {"name": "お母さん", "address": "mother@example.com"},
+    {"name": "友だち", "address": "friend@example.com"}
+  ],
+  "templates": [
+    "こんにちは。",
+    "ありがとうございます。",
+    "今日は元気です。",
+    "少し疲れています。",
+    "また連絡します。",
+    "よろしくお願いします。"
+  ]
+}

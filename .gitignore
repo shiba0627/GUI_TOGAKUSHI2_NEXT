@@ -99,3 +99,9 @@ Desktop.ini
 __pycache__/
 *.pyc
 *.pyo
+
+# SKK 辞書 (GPL。skk_dict.py の説明に従って各自ダウンロードする)
+dict/
+
+# メールの設定 (Gmail のアプリ パスワードを含む。mail_config.example.json を参考に各自作る)
+mail_config.json
