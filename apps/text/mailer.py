@@ -10,7 +10,7 @@
 設定: mail_config.json (書き方は mail_config.example.json、Gmail の準備は mail_send.py を参照)
 出力: output/mail_<起動時刻>.txt に 送ったメール・操作ログ・中断した注視
 
-実行: uv run python mailer.py [--dry-run] [--assist grow|lock|none] [--config mail_config.json]
+実行: uv run python apps/text/mailer.py [--dry-run] [--assist grow|lock|none] [--config mail_config.json]
   --dry-run: 実際には送らず output/mail_dryrun_*.eml に保存する。mail_config.json が無ければ見本の設定を使う
 """
 import argparse
@@ -104,7 +104,7 @@ class MailerApp:
         pause_w, pause_h = PAUSE_W_REF * scale, PAUSE_H_REF * scale
         pause_area = (self.width - self.margin - pause_w, status_h, self.width - self.margin, status_h + pause_h)
         # 表示欄は Canvas より手前に出る部品なので、考えるボタンに重ならない幅にする
-        self.preview_w = pause_area[0] - 2 * self.margin
+        self.preview_w = (pause_area[0] if alphabet.ENABLE_PAUSE else self.width) - 2 * self.margin
         self.preview_font = tkfont.Font(family='Meiryo', size=-round(PREVIEW_FONT_REF * scale), weight='bold')
         self.preview = tk.Text(self.root, font=self.preview_font, wrap='char', bd=0, highlightthickness=3,
                                highlightbackground='black', takefocus=0, cursor='arrow', padx=12, pady=6)

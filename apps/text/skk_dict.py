@@ -10,7 +10,9 @@
 """
 import os
 
-DEFAULT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dict', 'SKK-JISYO.L')
+# dict/ はリポジトリ直下 (このファイルは apps/text/ にある)
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+DEFAULT_PATH = os.path.join(ROOT, 'dict', 'SKK-JISYO.L')
 
 # 送り仮名の先頭文字 → SKK の送りローマ字
 _OKURI = {}

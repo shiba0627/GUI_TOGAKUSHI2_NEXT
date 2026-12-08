@@ -25,38 +25,84 @@ mkdir dict
 curl -L -o dict/SKK-JISYO.L https://raw.githubusercontent.com/skk-dev/dict/master/SKK-JISYO.L
 ```
 
+## ダッシュボード
+
+起動するアプリとオプションを、マウスで選べる画面です（支援者が操作します）。
+
+```powershell
+uv run python dashboard.py
+```
+
+1. 左の一覧からアプリを選びます。
+2. 右でオプションを変えて `起動` を押します。
+3. アプリを閉じると、ダッシュボードに戻ります。エラーで終了したときは内容を表示します（全文は `output/dashboard_error.log`）。
+
+| アプリ | 選べるオプション |
+| --- | --- |
+| 全アプリ | 確定までの時間 |
+| 車いす操作 | ボタンの大きさ、接続先 |
+| 自動走行（2種） | 接続先 |
+| アルファベット・日本語・メール | ぶれ対策の方式・倍率・引き戻す範囲、考えるボタンの有無、再開の確定時間 |
+| メール | 練習モード、`送信する` の確定時間 |
+| デモ | ボタンの大きさ |
+
+- 初期値は、各ファイルに書かれている定数です。ファイルを書き換えると、ダッシュボードの初期値も変わります。
+- 変えた値は `dashboard_settings.json`（`.gitignore` 済み）に保存され、次回も使います。`初期値に戻す` で、選んでいるアプリの設定を消せます。
+- 設定が効くのはダッシュボードから起動したときだけです。下の各アプリを直接起動するときは、ファイルの値が使われます。
+- **メールの練習モードは、最初はオン**（送信しない）です。オフにすると実際に送信し、**オフの状態も次回まで残ります**。
+
+## フォルダ構成
+
+ルートにある Python は `dashboard.py` だけです。アプリは `apps/` にまとめています。
+
+```text
+dashboard.py              起動するアプリとオプションを選ぶ
+apps/
+  wheelchair/             車いす操作と、その通信なしデモ
+  auto/                   自動走行付きの操作画面
+  text/                   文字入力とメール
+  tasks/                  数字消し・アンケート
+img/                      画像
+dict/                     漢字変換の辞書（各自ダウンロード）
+output/                   結果の保存先
+cpp/                      C++ (Qt) 版
+mail_config.json          メールの設定（各自作成）
+```
+
 ## アプリ
 
 | ファイル | 内容 |
 | --- | --- |
-| `main.py` | 電動車いす（TOGAKUSHI2）の操作画面 |
-| `alphabet.py` | アルファベット入力 |
-| `japanese.py` | 日本語入力（ひらがな＋漢字変換） |
-| `mailer.py` | メールを書いて送る（送信専用・Gmail） |
-| `auto/main.py`, `auto/main_split.py` | 自動走行（出入口の通過）付きの操作画面。1画面版と画面分割版 |
-| `n1.py`, `n2.py`, `n3.py` | 数字消し（数字の配置が違う3パターン） |
-| `q1.py` | アンケート（最新版） |
-| `q2.py`, `test.py` | アンケートの別版（質問・出力形式が違う） |
-| `demo.py` | 通信なしで操作ボタンの動きだけ見せるデモ |
-| `new.py` | 操作画面と速度設定画面の試作（未完成・通信なし） |
+| `apps/wheelchair/main.py` | 電動車いす（TOGAKUSHI2）の操作画面 |
+| `apps/text/alphabet.py` | アルファベット入力 |
+| `apps/text/japanese.py` | 日本語入力（ひらがな＋漢字変換） |
+| `apps/text/mailer.py` | メールを書いて送る（送信専用・Gmail） |
+| `apps/auto/main.py`, `apps/auto/main_split.py` | 自動走行（出入口の通過）付きの操作画面。1画面版と画面分割版 |
+| `apps/tasks/n1.py`, `n2.py`, `n3.py` | 数字消し（数字の配置が違う3パターン） |
+| `apps/tasks/q1.py` | アンケート（最新版） |
+| `apps/tasks/q2.py`, `test.py` | アンケートの別版（質問・出力形式が違う） |
+| `apps/wheelchair/demo.py` | 通信なしで操作ボタンの動きだけ見せるデモ |
+| `apps/tasks/new.py` | 操作画面と速度設定画面の試作（未完成・通信なし） |
 
-どれも `uv run python <ファイル名>` で起動します。
+ダッシュボードを使わずに直接起動するときは、リポジトリ直下で `uv run python <ファイルのパス>` を実行します（`new.py` はダッシュボードにないので、この方法で起動します）。
 
 ほかの Python ファイルは、上のアプリが読み込んで使う部品です（単体では起動しません）。
 
 | ファイル | 役割 | 使うアプリ |
 | --- | --- | --- |
-| `alphabet.py` | 見つめて確定するボタン・キーの配置・考えるボタン・ぶれ対策（アプリも兼ねる） | `japanese.py`, `mailer.py` |
-| `japanese.py` | かな入力と漢字変換（アプリも兼ねる） | `mailer.py` |
-| `skk_dict.py` | 辞書を引く | `japanese.py`, `mailer.py` |
-| `mail_send.py` | メールの組み立てと送信 | `mailer.py` |
-| `base.py` | 画像の読み込みなど | 数字消し・アンケート・`new.py` |
-| `auto/door_auto_client.py` | 自動走行の通信 | `auto/main.py`, `auto/main_split.py` |
+| `apps/text/alphabet.py` | 見つめて確定するボタン・キーの配置・考えるボタン・ぶれ対策（アプリも兼ねる） | `japanese.py`, `mailer.py` |
+| `apps/text/japanese.py` | かな入力と漢字変換（アプリも兼ねる） | `mailer.py` |
+| `apps/text/skk_dict.py` | 辞書を引く | `japanese.py`, `mailer.py` |
+| `apps/text/mail_send.py` | メールの組み立てと送信 | `mailer.py` |
+| `apps/tasks/base.py` | 画像の読み込みなど | 数字消し・アンケート・`new.py` |
+| `apps/auto/door_auto_client.py` | 自動走行の通信 | `apps/auto/` の2つ |
+
+互いに読み込むファイルは、同じフォルダに置いてください。
 
 ### main.py（車いす操作）
 
 ```powershell
-uv run python main.py
+uv run python apps/wheelchair/main.py
 ```
 
 - 前進・後退・左右旋回・停止の5ボタン。確定したコマンドを 20ms ごとに UDP で車いすへ送ります。
@@ -65,11 +111,11 @@ uv run python main.py
 - 接続先は冒頭の `SERVER_HOST` で切り替えます（有線 / 無線）。ポートは制御 `12345`、映像 `12346`。
 - ボタンの大きさは画面サイズに合わせて自動で変わります（基準: 1920×1057 で `BUTTON_SIZE_REF` px）。
 
-### auto/（自動走行付きの操作画面）
+### apps/auto/（自動走行付きの操作画面）
 
 ```powershell
-uv run python auto/main.py         # 1画面版
-uv run python auto/main_split.py   # 画面分割版（操作画面と自動走行画面を切り替える）
+uv run python apps/auto/main.py         # 1画面版
+uv run python apps/auto/main_split.py   # 画面分割版（操作画面と自動走行画面を切り替える）
 ```
 
 接続先 `SERVER_HOST` と確定時間 `HOVER_TIME` は、2つのファイルで違う値になっています。使う前に確認してください。
@@ -77,7 +123,7 @@ uv run python auto/main_split.py   # 画面分割版（操作画面と自動走�
 ### alphabet.py（アルファベット入力）
 
 ```powershell
-uv run python alphabet.py
+uv run python apps/text/alphabet.py
 ```
 
 - A〜Z とスペース・1字消す・全部消す・保存を1画面に並べています。
@@ -86,7 +132,7 @@ uv run python alphabet.py
 ### japanese.py（日本語入力）
 
 ```powershell
-uv run python japanese.py
+uv run python apps/text/japanese.py
 ```
 
 1. 行（あ・か・さ…）を選ぶ → 2. その行の文字を選ぶ、の2段階で1文字入力します。
@@ -99,8 +145,8 @@ uv run python japanese.py
 ### mailer.py（メール）
 
 ```powershell
-uv run python mailer.py --dry-run   # 練習モード: 実際には送らず output/ に .eml で保存
-uv run python mailer.py             # 送信モード
+uv run python apps/text/mailer.py --dry-run   # 練習モード: 実際には送らず output/ に .eml で保存
+uv run python apps/text/mailer.py             # 送信モード
 ```
 
 1. **宛先を選ぶ**: 設定ファイルに登録した連絡先をボタンで選びます（メールアドレスを視線で打つ必要はありません）。
@@ -176,9 +222,9 @@ copy mail_config.example.json mail_config.json
 見つめている途中で視線が少しボタンの外へぶれても、入力が途切れないようにする仕組みです。起動時に方式を選べます。
 
 ```powershell
-uv run python alphabet.py --assist grow   # ボタンを大きくする（既定）
-uv run python alphabet.py --assist lock   # カーソルを引き戻す
-uv run python alphabet.py --assist none   # 対策なし（比較用）
+uv run python apps/text/alphabet.py --assist grow   # ボタンを大きくする（既定）
+uv run python apps/text/alphabet.py --assist lock   # カーソルを引き戻す
+uv run python apps/text/alphabet.py --assist none   # 対策なし（比較用）
 ```
 
 | 方式 | 動き |

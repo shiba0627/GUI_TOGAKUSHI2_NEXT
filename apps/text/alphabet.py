@@ -13,7 +13,7 @@ main.py との違い:
         (LOCK_ESCAPE_RATIO より遠くへ視線が飛んだら離したとみなす)
   確定できずに終わった注視は「中断」として出力ファイルに記録する (方式の比較用)
 
-実行: uv run python alphabet.py [--assist grow|lock|none]
+実行: uv run python apps/text/alphabet.py [--assist grow|lock|none]
 """
 import argparse
 import ctypes
@@ -48,6 +48,7 @@ GROW_FULL_AT = 0.5      # grow: 確定時間のこの割合で最大の大きさ
 LOCK_ESCAPE_RATIO = 0.3 # lock: ボタンからこの距離(ボタン短辺に対する比)以内ならカーソルを引き戻す。より遠ければ離したとみなす
 LOCK_MARGIN_RATIO = 0.1 # lock: 引き戻す位置 (ボタンの縁からこの比だけ内側)
 # ---- 考えるボタン (選ぶと、もう一度選ぶまで他のキーがすべて無効) ----
+ENABLE_PAUSE = True     # 考えるボタンを出すか
 RESUME_HOVER_TIME = 1.5 # [再開] の確定時間 [s]。考えている間に視線が通っただけで再開しないよう長めにする
 PAUSE_COLOR    = '#2f4f4f'
 RESUME_COLOR   = '#c71585'
@@ -357,9 +358,9 @@ class KeyPad:
         self.after_show = None # 画面を並べ替えた後に呼ぶ関数 (メッセージを前面に出すなど)
         # 考えるボタン: 画面を並べ替えても残る。paused の間は、このボタンだけが反応する
         self.paused = False
-        self.pause_area = pause_area
+        self.pause_area = pause_area if ENABLE_PAUSE else None
         self.pause_button = None
-        if pause_area:
+        if self.pause_area:
             self._make_pause_button()
 
     def _make_pause_button(self):
@@ -489,7 +490,7 @@ class AlphabetApp:
         pad = text_h * 0.12
         pause_w = (text_h - 2 * pad) * PAUSE_ASPECT
         pause_area = (self.width - pad - pause_w, pad, self.width - pad, text_h - pad)
-        self.text_box = (pad, pad, pause_area[0] - pad, text_h - pad)
+        self.text_box = (pad, pad, (pause_area[0] if ENABLE_PAUSE else self.width) - pad, text_h - pad)
         self.canvas.create_rectangle(*self.text_box, fill='white', outline='black', width=max(2, round(4 * scale)))
         self.text_font = tkfont.Font(family='Arial', size=-round(TEXT_FONT_REF * scale), weight='bold')
         self.text_id = self.canvas.create_text(

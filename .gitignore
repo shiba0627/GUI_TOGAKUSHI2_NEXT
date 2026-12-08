@@ -105,3 +105,6 @@ dict/
 
 # メールの設定 (Gmail のアプリ パスワードを含む。mail_config.example.json を参考に各自作る)
 mail_config.json
+
+# ダッシュボードで選んだ値 (PC ごと)
+dashboard_settings.json

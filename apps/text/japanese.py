@@ -13,7 +13,7 @@
 視線のぶれ対策 (grow / lock / none) も alphabet.py と共通。
 入力のしくみは JapaneseInput にまとめてあり、mailer.py でも使う。
 
-実行: uv run python japanese.py [--assist grow|lock|none]
+実行: uv run python apps/text/japanese.py [--assist grow|lock|none]
 """
 import os
 import threading
@@ -238,7 +238,8 @@ class JapaneseApp:
         self.text_pad = pad
         pause_w = (self.text_h - 2 * pad) * PAUSE_ASPECT
         pause_area = (self.width - pad - pause_w, pad, self.width - pad, self.text_h - pad)
-        self.text_box = (pad, pad, pause_area[0] - pad, self.text_h - pad)
+        self.text_box = (pad, pad, (pause_area[0] if alphabet.ENABLE_PAUSE else self.width) - pad,
+                         self.text_h - pad)
         self.canvas.create_rectangle(*self.text_box, fill='white', outline='black', width=max(2, round(4 * scale)))
         font_px = -round(TEXT_FONT_REF * scale)
         self.font_committed = tkfont.Font(family='Meiryo', size=font_px, weight='bold')
