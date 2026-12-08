@@ -6,6 +6,9 @@
   3. 「変換」: 入力中のひらがな(青字・下線)の変換候補を出す。候補を選ぶと確定(黒字)
      候補画面には ひらがなのまま / カタカナ / 前へ / 次へ / 戻る もある
 
+ローマ字入力 (--input romaji): 1・2 の代わりに英字キーボードを出し、ローマ字で打つ (変換ルールは romaji.py)。
+キーの並びは --layout abc|qwerty。打ちかけのローマ字は、入力中の文字の末尾に表示する。
+
 注視の判定・ボタンの見た目は alphabet.py (= main.py と同じ入力体験) を使う。
 画面が切り替わった直後は、視線が一度ボタンから外れるまで確定しない (誤入力防止)。
 漢字変換は SKK 辞書 (skk_dict.py) を使う。ネット接続は不要。
@@ -13,8 +16,9 @@
 視線のぶれ対策 (grow / lock / none) も alphabet.py と共通。
 入力のしくみは JapaneseInput にまとめてあり、mailer.py でも使う。
 
-実行: uv run python apps/text/japanese.py [--assist grow|lock|none]
+実行: uv run python apps/text/japanese.py [--input kana|romaji] [--layout abc|qwerty] [--assist grow|lock|none]
 """
+import argparse
 import os
 import threading
 import tkinter as tk
@@ -22,11 +26,15 @@ import tkinter.font as tkfont
 from datetime import datetime
 
 import alphabet
+import romaji
 from alphabet import (KeyPad, parse_assist_mode, write_assist_summary, write_abort_log,
                       REF_WIDTH, REF_HEIGHT, ARC_RADIUS_REF, ARC_OFFSET_REF,
                       TEXT_FONT_REF, TEXT_AREA_RATIO, PAUSE_ASPECT,
                       LETTER_COLOR, SPACE_COLOR, DELETE_COLOR, CLEAR_COLOR, SAVE_COLOR)
 from skk_dict import SkkDict, to_katakana
+
+INPUT_METHODS = ('kana', 'romaji') # kana: 行 → 文字の2段階 / romaji: ローマ字
+INPUT_METHOD = 'kana'              # 起動時の --input で変えられる
 
 CONVERT_COLOR = SPACE_COLOR # 変換キー (紫)
 MARK_COLOR    = '#008b8b'   # ゛゜・小 (青緑)
@@ -82,18 +90,62 @@ ROW_LAYOUT = KANA_ROW_KEYS + [
 ]
 
 
+def _functions(convert_width):
+    return [(CONVERT_KEY[0], CONVERT_KEY[1], CONVERT_KEY[2], convert_width),
+            ('全部消す', ('clear',), CLEAR_COLOR, 2), ('保存', ('save',), SAVE_COLOR, 2)]
+
+
+# ローマ字キーボードの機能キー (配列ごと。1字消す より後ろの分)
+ROMAJI_FUNCTIONS = {'qwerty': _functions(3), 'abc': _functions(4)}
+
+
+def romaji_layout(functions):
+    """ローマ字入力の画面: (行のリスト, 1行のマス数)。functions は ROMAJI_FUNCTIONS の形"""
+    rows = alphabet.letter_rows(lambda c: ('roman', c.lower()))
+    marks = {c: (c, ('char', c), MARK_COLOR, 1) for c in 'ー、。？！'}
+    layout = alphabet.KEY_LAYOUT
+    if layout == 'qwerty':
+        rows[1].append(marks['ー'])
+        rows[2] += [marks[c] for c in '、。？']
+        rows.append([marks['！'], ('1字消す', ('delete',), DELETE_COLOR, 2), *functions[layout]])
+    else:
+        rows[3] += [*marks.values(), ('1字消す', ('delete',), DELETE_COLOR, 1)]
+        rows.append(list(functions[layout]))
+    return rows, alphabet.LAYOUT_COLS[layout]
+
+
+def parse_options(parser=None):
+    """起動時の引数 (--input と alphabet の共通の引数) を読み、定数に設定する。引数全体を返す"""
+    global INPUT_METHOD
+    parser = parser or argparse.ArgumentParser()
+    parser.add_argument('--input', choices=INPUT_METHODS, default=INPUT_METHOD,
+                        help='日本語の入力方法 (kana: 行→文字の2段階 / romaji: ローマ字)')
+    args = parse_assist_mode(parser)
+    INPUT_METHOD = args.input
+    return args
+
+
+def input_settings():
+    """出力ファイルに記録する入力の設定"""
+    if INPUT_METHOD == 'romaji':
+        return f'入力方法: romaji / キーの並び: {alphabet.KEY_LAYOUT}'
+    return f'入力方法: {INPUT_METHOD}'
+
+
 class JapaneseInput:
     """かな入力と漢字変換のしくみ (画面の並べ替えと入力中の文字の管理)。
 
-    committed: 確定済みの文字 / pending: 入力中で未変換のひらがな
+    committed: 確定済みの文字 / pending: 入力中で未変換のひらがな / roman: 打ちかけのローマ字
     handle(cmd) は自分のコマンドなら処理して True、そうでなければ False を返す (使う側が処理する)。"""
 
-    def __init__(self, pad, show_message, row_layout=ROW_LAYOUT):
+    def __init__(self, pad, show_message, row_layout=ROW_LAYOUT, romaji_functions=ROMAJI_FUNCTIONS):
         self.pad = pad                   # alphabet.KeyPad
         self.show_message = show_message # (text, ms=1500) -> None。ms=None なら出し続ける
         self.row_layout = row_layout
+        self.romaji_functions = romaji_functions
         self.committed = ''
         self.pending = ''
+        self.roman = ''
         self.candidates = []
         self.cand_page = 0
 
@@ -112,20 +164,36 @@ class JapaneseInput:
     # ---- 文字 ----
     @property
     def text(self):
-        return self.committed + self.pending
+        return self.committed + self.pending + romaji.flush(self.roman)
+
+    @property
+    def composing(self):
+        """入力中として表示する文字 (かな + 打ちかけのローマ字)"""
+        return self.pending + self.roman
+
+    def settle(self):
+        """打ちかけのローマ字を区切って、入力中のひらがなに入れる"""
+        self.pending += romaji.flush(self.roman)
+        self.roman = ''
 
     def set_text(self, text):
         """入力中の欄を切り替える時など。すべて確定済みとして入れる"""
-        self.committed, self.pending = text, ''
+        self.committed, self.pending, self.roman = text, '', ''
 
     def insert(self, text):
         """入力中のひらがなを確定してから text を足す (定型文・改行など)"""
+        self.settle()
         self.committed += self.pending + text
         self.pending = ''
 
     # ---- 画面 ----
     def show_rows(self):
-        self.pad.show(self.row_layout, ROW_COLS, ROW_ROWS)
+        """文字を打つ画面 (行を選ぶ画面、またはローマ字キーボード)"""
+        if INPUT_METHOD == 'romaji':
+            layout, cols = romaji_layout(self.romaji_functions)
+            self.pad.show(layout, cols, len(layout))
+        else:
+            self.pad.show(self.row_layout, ROW_COLS, ROW_ROWS)
 
     def show_chars(self, row_key):
         layout = []
@@ -163,24 +231,32 @@ class JapaneseInput:
         kind = cmd[0]
         if kind == 'row':
             self.show_chars(cmd[1])
+        elif kind == 'roman': # ローマ字は同じ画面で打ち続ける
+            kana, self.roman = romaji.convert(self.roman + cmd[1])
+            self.pending += kana
         elif kind == 'char':
+            self.settle()
             self.pending += cmd[1]
-            self.show_rows()
+            if INPUT_METHOD == 'kana':
+                self.show_rows()
         elif kind == 'back':
             self.show_message('')
             self.show_rows()
         elif kind == 'delete':
-            if self.pending:
+            if self.roman:
+                self.roman = self.roman[:-1]
+            elif self.pending:
                 self.pending = self.pending[:-1]
             else:
                 self.committed = self.committed[:-1]
         elif kind == 'clear':
-            self.committed = self.pending = ''
+            self.committed = self.pending = self.roman = ''
         elif kind == 'dakuten':
             self.change_last(DAKUTEN_CYCLE, '゛゜を付けられる文字がありません')
         elif kind == 'small':
             self.change_last(SMALL_TOGGLE, '小さくできる文字がありません')
         elif kind == 'convert':
+            self.settle()
             self.start_convert()
         elif kind == 'page':
             self.cand_page += cmd[1]
@@ -287,7 +363,7 @@ class JapaneseApp:
     # ---- 表示 ----
     def update_text(self):
         """確定済み(黒)と入力中(青・下線)を並べて表示。入りきらない時は末尾側を見せる"""
-        committed, pending = self.input.committed, self.input.pending + '_'
+        committed, pending = self.input.committed, self.input.composing + '_'
         max_w = (self.text_box[2] - self.text_box[0]) * 0.70 # 右側はメッセージ表示用に空ける
         width = lambda: self.font_committed.measure(committed) + self.font_pending.measure(pending)
         if width() > max_w:
@@ -330,7 +406,7 @@ class JapaneseApp:
             stamp = datetime.now().strftime('%Y%m%d_%H%M%S')
             self.output_path = os.path.join('output', f'japanese_{stamp}.txt')
         with open(self.output_path, 'w', encoding='utf-8') as f:
-            write_assist_summary(f, len(self.log), self.aborts)
+            write_assist_summary(f, len(self.log), self.aborts, input_settings())
             f.write('# 保存した文章\n')
             for t, text in self.saved_texts:
                 f.write(f'{t} {text}\n')
@@ -352,5 +428,5 @@ class JapaneseApp:
 
 
 if __name__ == '__main__':
-    parse_assist_mode()
+    parse_options()
     JapaneseApp().run()

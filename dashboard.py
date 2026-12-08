@@ -22,6 +22,8 @@ SETTINGS_PATH = os.path.join(ROOT, 'dashboard_settings.json')
 ERROR_LOG_PATH = os.path.join(ROOT, 'output', 'dashboard_error.log')
 
 ASSIST_LABELS = {'grow': 'ボタンを大きくする', 'lock': 'カーソルを引き戻す', 'none': 'なし'}
+LAYOUT_LABELS = {'abc': 'ABC順', 'qwerty': 'QWERTY'}
+INPUT_LABELS = {'kana': '行 → 文字 (2段階)', 'romaji': 'ローマ字'}
 HOSTS = ['192.168.5.3', '192.168.1.102', '192.168.143.155']
 HOST_HINT = '無線(TOGAKUSHI2): 192.168.5.3 / 有線: 192.168.1.102'
 
@@ -42,16 +44,27 @@ HOST = option('host', '接続先 (車いすの IP)', 'host', 'SERVER_HOST')
 ALPHABET = 'apps/text/alphabet.py'
 TEXT_OPTIONS = [
     number('hover', '確定までの時間 [秒]', 'HOVER_TIME', 0.1, 5.0, 0.1, source=ALPHABET),
-    option('assist', '視線のぶれ対策', 'assist', 'ASSIST_MODE', ALPHABET),
+    option('assist', '視線のぶれ対策', 'choice', 'ASSIST_MODE', ALPHABET, choices=ASSIST_LABELS),
     number('grow', '大きくする倍率 [倍]', 'GROW_MAX_SCALE', 1.0, 3.0, 0.1, source=ALPHABET),
     number('lock', '引き戻す範囲 (ボタンの大きさ比)', 'LOCK_ESCAPE_RATIO', 0.0, 1.0, 0.05, source=ALPHABET),
     option('pause', '考えるボタンを出す', 'bool', 'ENABLE_PAUSE', ALPHABET),
     number('resume', '再開の確定時間 [秒]', 'RESUME_HOVER_TIME', 0.3, 10.0, 0.1, source=ALPHABET),
 ]
+JAPANESE = 'apps/text/japanese.py'
+
+
+def layout_option(label):
+    return option('layout', label, 'choice', 'KEY_LAYOUT', ALPHABET, choices=LAYOUT_LABELS)
+
+
+JAPANESE_OPTIONS = [
+    option('input', '日本語の入力方法', 'choice', 'INPUT_METHOD', JAPANESE, choices=INPUT_LABELS),
+    layout_option('キーの並び (ローマ字の時)'),
+] + TEXT_OPTIONS
 MAIL_OPTIONS = [
     option('dry_run', '練習モード (送信しない)', 'bool', default=True),
     number('send', '[送信する] の確定時間 [秒]', 'SEND_HOVER_TIME', 0.5, 10.0, 0.5),
-] + TEXT_OPTIONS
+] + JAPANESE_OPTIONS
 
 # ==== アプリの定義: (キー, 表示名, ファイル, 起動する名前, オプション) ====
 APPS = [
@@ -59,8 +72,8 @@ APPS = [
      [HOVER, number('size', 'ボタンの大きさ [px] (1920x1057 の時)', 'BUTTON_SIZE_REF', 100, 340, 10, kind='int'), HOST]),
     ('auto', '自動走行 (1画面版)', 'apps/auto/main.py', 'GUIApp', [HOVER, HOST]),
     ('auto_split', '自動走行 (画面分割版)', 'apps/auto/main_split.py', 'GUIApp', [HOVER, HOST]),
-    ('alphabet', 'アルファベット入力', ALPHABET, 'AlphabetApp', TEXT_OPTIONS),
-    ('japanese', '日本語入力', 'apps/text/japanese.py', 'JapaneseApp', TEXT_OPTIONS),
+    ('alphabet', 'アルファベット入力', ALPHABET, 'AlphabetApp', [layout_option('キーの並び')] + TEXT_OPTIONS),
+    ('japanese', '日本語入力', JAPANESE, 'JapaneseApp', JAPANESE_OPTIONS),
     ('mailer', 'メール', 'apps/text/mailer.py', 'MailerApp', MAIL_OPTIONS),
     ('n1', '数字消し 1', 'apps/tasks/n1.py', 'main', [HOVER]),
     ('n2', '数字消し 2', 'apps/tasks/n2.py', 'main', [HOVER]),
@@ -119,7 +132,7 @@ def convert(opt, value):
     value = str(value).strip()
     if not value:
         raise ValueError(f"{opt['label']}: 空欄です")
-    if kind == 'assist' and value not in ASSIST_LABELS:
+    if kind == 'choice' and value not in opt['choices']:
         raise ValueError(f"{opt['label']}: {value} は選べません")
     return value
 
@@ -241,8 +254,8 @@ class Dashboard:
     # ---- 画面 ----
     def get(self, opt):
         value = self.vars[opt['key']].get()
-        if opt['kind'] == 'assist':
-            return next((k for k, label in ASSIST_LABELS.items() if label == value), value)
+        if opt['kind'] == 'choice':
+            return next((k for k, label in opt['choices'].items() if label == value), value)
         return value
 
     def show(self, app_key):
@@ -263,9 +276,9 @@ class Dashboard:
                 widget.grid(row=row, column=0, columnspan=2, sticky='w', pady=4)
             else:
                 ttk.Label(self.form, text=opt['label']).grid(row=row, column=0, sticky='w', pady=4, padx=(0, 16))
-                if kind == 'assist':
-                    var = tk.StringVar(value=ASSIST_LABELS.get(value, value))
-                    widget = ttk.Combobox(self.form, textvariable=var, values=list(ASSIST_LABELS.values()),
+                if kind == 'choice':
+                    var = tk.StringVar(value=opt['choices'].get(value, value))
+                    widget = ttk.Combobox(self.form, textvariable=var, values=list(opt['choices'].values()),
                                           state='readonly', width=20)
                 elif kind == 'host':
                     var = tk.StringVar(value=value)

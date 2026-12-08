@@ -42,7 +42,8 @@ uv run python dashboard.py
 | 全アプリ | 確定までの時間 |
 | 車いす操作 | ボタンの大きさ、接続先 |
 | 自動走行（2種） | 接続先 |
-| アルファベット・日本語・メール | ぶれ対策の方式・倍率・引き戻す範囲、考えるボタンの有無、再開の確定時間 |
+| アルファベット・日本語・メール | キーの並び、ぶれ対策の方式・倍率・引き戻す範囲、考えるボタンの有無、再開の確定時間 |
+| 日本語・メール | 日本語の入力方法（2段階 / ローマ字） |
 | メール | 練習モード、`送信する` の確定時間 |
 | デモ | ボタンの大きさ |
 
@@ -92,6 +93,7 @@ mail_config.json          メールの設定（各自作成）
 | --- | --- | --- |
 | `apps/text/alphabet.py` | 見つめて確定するボタン・キーの配置・考えるボタン・ぶれ対策（アプリも兼ねる） | `japanese.py`, `mailer.py` |
 | `apps/text/japanese.py` | かな入力と漢字変換（アプリも兼ねる） | `mailer.py` |
+| `apps/text/romaji.py` | ローマ字をかなにする | `japanese.py`, `mailer.py` |
 | `apps/text/skk_dict.py` | 辞書を引く | `japanese.py`, `mailer.py` |
 | `apps/text/mail_send.py` | メールの組み立てと送信 | `mailer.py` |
 | `apps/tasks/base.py` | 画像の読み込みなど | 数字消し・アンケート・`new.py` |
@@ -123,7 +125,8 @@ uv run python apps/auto/main_split.py   # 画面分割版（操作画面と自�
 ### alphabet.py（アルファベット入力）
 
 ```powershell
-uv run python apps/text/alphabet.py
+uv run python apps/text/alphabet.py                    # ABC順
+uv run python apps/text/alphabet.py --layout qwerty    # パソコンのキーボードと同じ並び
 ```
 
 - A〜Z とスペース・1字消す・全部消す・保存を1画面に並べています。
@@ -142,6 +145,26 @@ uv run python apps/text/japanese.py
 2. 入力中のひらがな（青字・下線）は `変換` で漢字にできます。候補を選ぶと確定（黒字）します。変換は単語ごとです。
 3. 画面が切り替わった直後は、視線が一度ボタンから外れるまで確定しません（誤入力防止）。
 
+#### ローマ字入力
+
+2段階の代わりに、英字キーボードでローマ字を打つ方式も選べます。
+
+```powershell
+uv run python apps/text/japanese.py --input romaji                   # ABC順のキー
+uv run python apps/text/japanese.py --input romaji --layout qwerty   # QWERTY配列
+```
+
+- ヘボン式と訓令式のどちらでも打てます（`shi` / `si`、`tsu` / `tu`、`ja` / `zya` など）。
+- `っ` は子音を2回（`kitte` → きって）、小さい文字は `x` か `l` を前に付けます（`xtu`、`xa`）。
+- `ん` は `nn`、または後ろに子音が続けば `n` 1回です（`konnichiha` → こんにちは）。
+- 打ちかけのローマ字は入力中の文字の後ろに表示します。`1字消す` はローマ字から消します。残った `n` は、`変換` や `保存` の時に `ん` になります。
+- キーの数が多いので、**1つのキーは2段階入力より小さくなります**。1920×1057 の画面でのキーの短辺は、おおよそ次のとおりです。
+
+| 画面 | 2段階 | ローマ字 QWERTY | ローマ字 ABC順 |
+| --- | --- | --- | --- |
+| 日本語入力 | 266px | 172px | 159px |
+| メールの書く画面 | 202px | 152px | 121px |
+
 ### mailer.py（メール）
 
 ```powershell
@@ -150,7 +173,7 @@ uv run python apps/text/mailer.py             # 送信モード
 ```
 
 1. **宛先を選ぶ**: 設定ファイルに登録した連絡先をボタンで選びます（メールアドレスを視線で打つ必要はありません）。
-2. **書く**: 日本語入力と同じキーで件名・本文を書きます。
+2. **書く**: 日本語入力と同じキーで件名・本文を書きます。`--input romaji` と `--layout qwerty` も使えます。
    - `定型文`: 登録した文（「ありがとうございます。」など）をボタン1つで入れる
    - `件名/本文`: 入力する欄を切り替える（最初は本文）
    - `改行`、`完了`（確認画面へ）
@@ -250,9 +273,10 @@ uv run python apps/text/alphabet.py --assist none   # 対策なし（比較用�
 | `q1.py` | `question_result_<日時>.txt` | アンケートの回答 |
 | `q2.py`, `test.py` | `result_<日時>.txt` | アンケートの回答 |
 
-`alphabet_*.txt` / `japanese_*.txt` / `mail_*.txt` の先頭には、ぶれ対策の方式と、確定・中断の回数が入ります。方式の比較に使えます。
+`alphabet_*.txt` / `japanese_*.txt` / `mail_*.txt` の先頭には、入力方法やキーの並び、ぶれ対策の方式と、確定・中断の回数が入ります。方式の比較に使えます。
 
 ```text
+# 入力方法: romaji / キーの並び: qwerty
 # ぶれ対策: grow (確定時間 0.8s)
 # 確定 9 回 / ぶれによる中断 0 回 (400ms 以上見つめてから外れたもの。通り過ぎただけのもの 0 回は除く)
 ```

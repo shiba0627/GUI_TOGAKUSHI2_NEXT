@@ -13,7 +13,9 @@ main.py との違い:
         (LOCK_ESCAPE_RATIO より遠くへ視線が飛んだら離したとみなす)
   確定できずに終わった注視は「中断」として出力ファイルに記録する (方式の比較用)
 
-実行: uv run python apps/text/alphabet.py [--assist grow|lock|none]
+キーの並び (--layout): abc (ABC順) / qwerty (パソコンのキーボードと同じ並び)
+
+実行: uv run python apps/text/alphabet.py [--layout abc|qwerty] [--assist grow|lock|none]
 """
 import argparse
 import ctypes
@@ -37,7 +39,8 @@ TEXT_FONT_REF   = 72  # 基準画面での入力欄の文字サイズ [px]
 
 TEXT_AREA_RATIO = 0.16 # 画面上部の入力欄の高さ (画面高さに対する比)
 KEY_GAP_RATIO   = 0.10 # キーの間隔 (1マスの大きさに対する比)
-COLS = 8               # キーの列数
+KEY_LAYOUTS = ('abc', 'qwerty')
+KEY_LAYOUT = 'abc'     # 英字の並び。起動時の --layout で変えられる
 
 # ---- 視線のぶれ対策 ----
 ASSIST_MODES = ('grow', 'lock', 'none')
@@ -75,19 +78,36 @@ FONT_DIR = os.path.join(os.environ.get('WINDIR', 'C:/Windows'), 'Fonts')
 LETTER_FONTS = ('arialbd.ttf', 'meiryob.ttc', 'YuGothB.ttc')
 LABEL_FONTS  = ('meiryob.ttc', 'YuGothB.ttc', 'msgothic.ttc') # 日本語ラベル用
 
-# キー配置: (表示文字, コマンド, 色, 横幅[マス])。1行は COLS マス
+# キー配置: (表示文字, コマンド, 色, 横幅[マス])
 SPACE, DELETE, CLEAR, SAVE = 'SPACE', 'DELETE', 'CLEAR', 'SAVE'
-LAYOUT = [
-    [(c, c, LETTER_COLOR, 1) for c in 'ABCDEFGH'],
-    [(c, c, LETTER_COLOR, 1) for c in 'IJKLMNOP'],
-    [(c, c, LETTER_COLOR, 1) for c in 'QRSTUVWX'],
-    [(c, c, LETTER_COLOR, 1) for c in 'YZ'] + [
-        ('スペース', SPACE,  SPACE_COLOR,  2),
-        ('1字消す',  DELETE, DELETE_COLOR, 1),
-        ('全部消す', CLEAR,  CLEAR_COLOR,  1),
-        ('保存',     SAVE,   SAVE_COLOR,   2),
-    ],
-]
+LETTER_ROWS = {
+    'abc':    ('ABCDEFGH', 'IJKLMNOP', 'QRSTUVWX', 'YZ'),
+    'qwerty': ('QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'),
+}
+LAYOUT_COLS = {'abc': 8, 'qwerty': 10} # 1行のマス数
+
+
+def letter_rows(command=lambda c: c):
+    """KEY_LAYOUT の並びの英字キー (行のリスト)。command: 英字 → そのキーのコマンド"""
+    return [[(c, command(c), LETTER_COLOR, 1) for c in row] for row in LETTER_ROWS[KEY_LAYOUT]]
+
+
+def alphabet_layout():
+    """アルファベット入力の画面: (行のリスト, 1行のマス数)"""
+    rows = letter_rows()
+    if KEY_LAYOUT == 'qwerty':
+        rows[1].insert(0, 0.5) # 実物のキーボードのように段をずらす (数値は、そのマス数だけ空ける)
+        rows[2].insert(0, 1.5)
+        rows.append([('スペース', SPACE,  SPACE_COLOR,  4),
+                     ('1字消す',  DELETE, DELETE_COLOR, 2),
+                     ('全部消す', CLEAR,  CLEAR_COLOR,  2),
+                     ('保存',     SAVE,   SAVE_COLOR,   2)])
+    else:
+        rows[3] += [('スペース', SPACE,  SPACE_COLOR,  2),
+                    ('1字消す',  DELETE, DELETE_COLOR, 1),
+                    ('全部消す', CLEAR,  CLEAR_COLOR,  1),
+                    ('保存',     SAVE,   SAVE_COLOR,   2)]
+    return rows, LAYOUT_COLS[KEY_LAYOUT]
 
 
 # ==== ボタン画像の生成 ====
@@ -344,7 +364,7 @@ def update_keys(buttons, x, y):
 class KeyPad:
     """キャンバスの決まった領域に KeyButton を格子状に並べ、画面ごとに並べ替える。
 
-    layout: 行のリスト。各行は キー または None(空きマス) のリスト。
+    layout: 行のリスト。各行は キー または None(空きマス) または 数値(そのマス数だけ空ける) のリスト。
       キー = (表示, コマンド, 色, 横幅[マス]) に、省略可能な {'text_ratio': .., 'stay_time': ..} を5番目に付けられる
     画面を切り替えた直後に視線の先にあるキーは、視線が一度外れるまで確定しない (誤入力防止)。"""
 
@@ -403,8 +423,8 @@ class KeyPad:
         for r, row in enumerate(layout):
             col = 0
             for entry in row:
-                if entry is None:
-                    col += 1
+                if entry is None or isinstance(entry, (int, float)):
+                    col += 1 if entry is None else entry
                     continue
                 label, cmd, color, span, *opt = entry
                 opt = opt[0] if opt else {}
@@ -436,20 +456,24 @@ class KeyPad:
 
 
 def parse_assist_mode(parser=None):
-    """起動時の引数 (--assist と、parser に足した引数) を読み、ASSIST_MODE に設定する。引数全体を返す"""
-    global ASSIST_MODE
+    """起動時の引数 (--assist, --layout と、parser に足した引数) を読み、定数に設定する。引数全体を返す"""
+    global ASSIST_MODE, KEY_LAYOUT
     parser = parser or argparse.ArgumentParser()
+    parser.add_argument('--layout', choices=KEY_LAYOUTS, default=KEY_LAYOUT,
+                        help='英字キーの並び (abc: ABC順 / qwerty: キーボードと同じ)')
     parser.add_argument('--assist', choices=ASSIST_MODES, default=ASSIST_MODE,
                         help='注視中の視線のぶれ対策 (grow: ボタンを大きくする / lock: カーソルを引き戻す / none: なし)')
     args = parser.parse_args()
     ASSIST_MODE = args.assist
+    KEY_LAYOUT = args.layout
     return args
 
 
-def write_assist_summary(f, confirmed, aborts):
-    """出力ファイルの先頭に、ぶれ対策の方式と、確定・中断の回数を書く"""
+def write_assist_summary(f, confirmed, aborts, settings):
+    """出力ファイルの先頭に、入力の設定 (settings)、ぶれ対策の方式と、確定・中断の回数を書く"""
     threshold = HOVER_TIME * ABORT_MIN_RATIO
     shaky = [a for a in aborts if a[2] >= threshold]
+    f.write(f'# {settings}\n')
     f.write(f'# ぶれ対策: {ASSIST_MODE} (確定時間 {HOVER_TIME}s)\n')
     f.write(f'# 確定 {confirmed} 回 / ぶれによる中断 {len(shaky)} 回 '
             f'({threshold * 1000:.0f}ms 以上見つめてから外れたもの。通り過ぎただけのもの {len(aborts) - len(shaky)} 回は除く)\n\n')
@@ -505,7 +529,8 @@ class AlphabetApp:
         # ---- キー (残りの領域に正方形のマスで並べ、中央寄せ) と、右上の考えるボタン ----
         self.pad = KeyPad(self.canvas, (0, text_h, self.width, self.height), arc_radius, arc_offset,
                           self.cursor, pause_area=pause_area)
-        self.pad.show(LAYOUT, COLS, len(LAYOUT))
+        layout, cols = alphabet_layout()
+        self.pad.show(layout, cols, len(layout))
 
         self.update_text()
         self.check_cursor()
@@ -575,7 +600,7 @@ class AlphabetApp:
             stamp = datetime.now().strftime('%Y%m%d_%H%M%S')
             self.output_path = os.path.join('output', f'alphabet_{stamp}.txt')
         with open(self.output_path, 'w', encoding='utf-8') as f:
-            write_assist_summary(f, len(self.log), self.aborts)
+            write_assist_summary(f, len(self.log), self.aborts, f'キーの並び: {KEY_LAYOUT}')
             f.write('# 保存した文章\n')
             for t, text in self.saved_texts:
                 f.write(f'{t} {text}\n')

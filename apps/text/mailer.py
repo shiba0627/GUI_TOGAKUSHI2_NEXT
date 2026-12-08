@@ -10,7 +10,8 @@
 設定: mail_config.json (書き方は mail_config.example.json、Gmail の準備は mail_send.py を参照)
 出力: output/mail_<起動時刻>.txt に 送ったメール・操作ログ・中断した注視
 
-実行: uv run python apps/text/mailer.py [--dry-run] [--assist grow|lock|none] [--config mail_config.json]
+実行: uv run python apps/text/mailer.py [--dry-run] [--input kana|romaji] [--layout abc|qwerty]
+                                       [--assist grow|lock|none] [--config mail_config.json]
   --dry-run: 実際には送らず output/mail_dryrun_*.eml に保存する。mail_config.json が無ければ見本の設定を使う
 """
 import argparse
@@ -24,8 +25,9 @@ from datetime import datetime
 from tkinter import messagebox
 
 import alphabet
+import japanese
 import mail_send
-from alphabet import (KeyPad, parse_assist_mode, write_assist_summary, write_abort_log,
+from alphabet import (KeyPad, write_assist_summary, write_abort_log,
                       REF_WIDTH, REF_HEIGHT, ARC_RADIUS_REF, ARC_OFFSET_REF, SAVE_COLOR)
 from japanese import (JapaneseInput, KANA_ROW_KEYS, SMALL_KEY, CONVERT_KEY,
                       BACK_COLOR, MARK_COLOR, PENDING_COLOR, LETTER_COLOR)
@@ -44,15 +46,21 @@ TEMPLATE_COLOR = '#1e90ff'
 SWITCH_COLOR   = '#b8860b'
 CONTACT_COLOR  = LETTER_COLOR
 
+def compose_functions(convert_w, template_w, switch_w):
+    """書く画面の機能キー (横幅[マス] は配列に合わせて変える)"""
+    return [
+        (CONVERT_KEY[0], CONVERT_KEY[1], CONVERT_KEY[2], convert_w),
+        ('定型文', ('m', 'templates'), TEMPLATE_COLOR, template_w),
+        ('件名/本文', ('m', 'switch'), SWITCH_COLOR, switch_w),
+        ('改行', ('m', 'newline'), MARK_COLOR, 1),
+        ('完了', ('m', 'done'), SAVE_COLOR, 1),
+    ]
+
+
 # 書く画面の行キー: かな2段 + 機能キー
-COMPOSE_ROW_LAYOUT = KANA_ROW_KEYS + [[
-    SMALL_KEY,
-    (CONVERT_KEY[0], CONVERT_KEY[1], CONVERT_KEY[2], 1),
-    ('定型文', ('m', 'templates'), TEMPLATE_COLOR, 1),
-    ('件名/本文', ('m', 'switch'), SWITCH_COLOR, 1),
-    ('改行', ('m', 'newline'), MARK_COLOR, 1),
-    ('完了', ('m', 'done'), SAVE_COLOR, 1),
-]]
+COMPOSE_ROW_LAYOUT = KANA_ROW_KEYS + [[SMALL_KEY] + compose_functions(1, 1, 1)]
+# ローマ字入力の時の機能キー
+COMPOSE_ROMAJI_FUNCTIONS = {'qwerty': compose_functions(2, 1, 2), 'abc': compose_functions(2, 2, 2)}
 
 CONTACT_COLS, CONTACT_ROWS = 3, 2 # 宛先の画面: 1ページの連絡先の並び (下にもう1段 前へ/次へ)
 TEMPLATE_ROWS = 3                 # 定型文の画面: 定型文を2列×この段数 (下にもう1段 前へ/戻る/次へ)
@@ -119,7 +127,8 @@ class MailerApp:
         self.pad = KeyPad(self.canvas, (0, 0, self.width, self.height),
                           round(ARC_RADIUS_REF * scale), round(ARC_OFFSET_REF * scale), self.cursor,
                           pause_area=pause_area)
-        self.input = JapaneseInput(self.pad, self.show_message, row_layout=COMPOSE_ROW_LAYOUT)
+        self.input = JapaneseInput(self.pad, self.show_message, row_layout=COMPOSE_ROW_LAYOUT,
+                                   romaji_functions=COMPOSE_ROMAJI_FUNCTIONS)
 
         self.show_contacts()
         self.check_cursor()
@@ -162,7 +171,7 @@ class MailerApp:
                 t.insert('end', '\n')
             if current:
                 t.insert('end', self.input.committed)
-                t.insert('end', self.input.pending, 'pending')
+                t.insert('end', self.input.composing, 'pending')
                 t.mark_set('caret', 'end-1c')
                 t.insert('end', '_', 'caret')
             else:
@@ -354,7 +363,7 @@ class MailerApp:
             stamp = datetime.now().strftime('%Y%m%d_%H%M%S')
             self.output_path = os.path.join('output', f'mail_{stamp}.txt')
         with open(self.output_path, 'w', encoding='utf-8') as f:
-            write_assist_summary(f, len(self.log), self.aborts)
+            write_assist_summary(f, len(self.log), self.aborts, japanese.input_settings())
             f.write(f"# モード: {'練習 (送信しない)' if self.dry_run else '送信'}\n\n")
             f.write('# 送ったメール\n')
             for t, contact, subject, body, result in self.sent:
@@ -402,5 +411,5 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='視線入力でメールを送る')
     parser.add_argument('--dry-run', action='store_true', help='実際には送らず output/ に .eml で保存する')
     parser.add_argument('--config', default=mail_send.CONFIG_PATH, help='設定ファイル')
-    args = parse_assist_mode(parser)
+    args = japanese.parse_options(parser)
     MailerApp(load_config_or_exit(args.config, args.dry_run), dry_run=args.dry_run).run()
