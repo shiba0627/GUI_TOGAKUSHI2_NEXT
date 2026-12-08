@@ -315,14 +315,16 @@ class GUIApp:
                 if frame is None:
                     continue
 
-                # OpenCV(BGR) -> PIL(RGB)
-                pil_img = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+                # BGR -> RGB (拡大前の小さい画像で変換する)
+                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
 
                 # キャンバスサイズに合うようにリサイズ (アスペクト比維持)
-                img_w, img_h = pil_img.size
+                # 線形補間: LANCZOS の約 1/20 の時間で済み、背景の映像では見た目はほぼ同じ
+                img_h, img_w = rgb.shape[:2]
                 ratio = min(self.width / img_w, self.height / img_h)
                 new_size = (int(img_w * ratio), int(img_h * ratio))
-                pil_img = pil_img.resize(new_size, Image.Resampling.LANCZOS)
+                rgb = cv2.resize(rgb, new_size, interpolation=cv2.INTER_LINEAR)
+                pil_img = Image.fromarray(rgb)
 
                 with self.frame_lock:
                     self.latest_pil_image = pil_img

@@ -568,10 +568,12 @@ class GUIApp:
         if self.latest_cv_frame is None:
             return
         try:
-            pil_img = Image.fromarray(cv2.cvtColor(self.latest_cv_frame, cv2.COLOR_BGR2RGB))
-            img_w, img_h = pil_img.size
+            rgb = cv2.cvtColor(self.latest_cv_frame, cv2.COLOR_BGR2RGB)
+            img_h, img_w = rgb.shape[:2]
             ratio = min(self.width / img_w, self.height / img_h)
-            pil_img = pil_img.resize((int(img_w * ratio), int(img_h * ratio)), Image.Resampling.LANCZOS)
+            # 線形補間: LANCZOS の約 1/20 の時間で済み、背景の映像では見た目はほぼ同じ
+            pil_img = Image.fromarray(cv2.resize(rgb, (int(img_w * ratio), int(img_h * ratio)),
+                                                 interpolation=cv2.INTER_LINEAR))
             self.tk_image = ImageTk.PhotoImage(image=pil_img)
             self.canvas.itemconfig(self.image_on_canvas, image=self.tk_image)
             self.canvas.lower(self.image_on_canvas)

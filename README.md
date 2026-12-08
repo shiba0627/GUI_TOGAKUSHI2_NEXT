@@ -66,7 +66,7 @@ apps/
 img/                      画像
 dict/                     漢字変換の辞書（各自ダウンロード）
 output/                   結果の保存先
-cpp/                      C++ (Qt) 版
+cpp/                      C++ (Qt) 版の検討資料と試作（cpp/README.md）
 mail_config.json          メールの設定（各自作成）
 ```
 

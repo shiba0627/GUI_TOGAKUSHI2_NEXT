@@ -484,15 +484,15 @@ class GUIApp:
         try:
             # OpenCV(BGR) -> PIL(RGB)
             cv_rgb = cv2.cvtColor(self.latest_cv_frame, cv2.COLOR_BGR2RGB)
-            pil_img = Image.fromarray(cv_rgb)
 
             # キャンバスサイズに合うようにリサイズ (アスペクト比維持)
-            img_w, img_h = pil_img.size
+            # 線形補間: LANCZOS の約 1/20 の時間で済み、背景の映像では見た目はほぼ同じ
+            img_h, img_w = cv_rgb.shape[:2]
             ratio = min(self.width / img_w, self.height / img_h)
             new_w = int(img_w * ratio)
             new_h = int(img_h * ratio)
 
-            pil_img_resized = pil_img.resize((new_w, new_h), Image.Resampling.LANCZOS)
+            pil_img_resized = Image.fromarray(cv2.resize(cv_rgb, (new_w, new_h), interpolation=cv2.INTER_LINEAR))
 
             # PIL -> PhotoImage
             # ★ self.tk_image に保持しないとガベージコレクションで消える
